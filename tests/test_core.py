@@ -170,3 +170,42 @@ class DesktopSessionTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class IdleEnforcerTest(unittest.TestCase):
+    CFG = {"screen": {"blank_after_minutes": 10}}
+
+    def run_check(self, enforcer, idle_s, power=0):
+        with mock.patch.object(screen, "_idle_ms", return_value=idle_s * 1000), \
+                mock.patch.object(screen, "_last_wake", 0.0), \
+                mock.patch.object(screen, "_mutter_power_mode", return_value=power), \
+                mock.patch.object(screen, "idle_inhibitors", return_value=["firefox (video)"]), \
+                mock.patch.object(screen, "blank_now", return_value=True) as blank:
+            return enforcer.check(self.CFG), blank.call_count
+
+    def test_blanks_once_when_held_awake(self):
+        enforcer = screen.IdleEnforcer()
+        self.assertEqual(self.run_check(enforcer, 300), (None, 0))
+        self.assertEqual(self.run_check(enforcer, 620), (None, 0))  # grace minute
+        note, calls = self.run_check(enforcer, 700)
+        self.assertEqual(calls, 1)
+        self.assertIn("firefox (video)", note)
+        self.assertEqual(self.run_check(enforcer, 900), (None, 0))  # not again
+        self.run_check(enforcer, 5)                                 # touched
+        self.assertEqual(self.run_check(enforcer, 700)[1], 1)
+
+    def test_leaves_it_when_desktop_already_blanked(self):
+        self.assertEqual(self.run_check(screen.IdleEnforcer(), 700, power=3), (None, 0))
+
+    def test_wake_restarts_the_count(self):
+        enforcer = screen.IdleEnforcer()
+        with mock.patch.object(screen, "_idle_ms", return_value=10 ** 8), \
+                mock.patch.object(screen, "_last_wake", time.time() - 30), \
+                mock.patch.object(screen, "blank_now") as blank:
+            self.assertIsNone(enforcer.check(self.CFG))
+            blank.assert_not_called()
+
+    def test_off_when_never_blank(self):
+        enforcer = screen.IdleEnforcer()
+        with mock.patch.object(screen, "_idle_ms", return_value=10 ** 8):
+            self.assertIsNone(enforcer.check({"screen": {}}))

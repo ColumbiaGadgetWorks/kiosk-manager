@@ -90,6 +90,9 @@ DEFAULTS = {
         "blank_after_minutes": 0,
         "dpms_off_after_minutes": 0,
         "disable_lock": True,
+        # Blank the panel ourselves if it is still on a minute after the
+        # blank time (something holding the desktop awake).
+        "enforce_blank": True,
     },
     "gui": {
         # Daemon starts the settings window at boot (behind the kiosk page)

@@ -69,6 +69,7 @@ class Daemon:
         self.gui_restarted_for = None
         self.gui_silent_since = 0.0
         self.screen_reapplied_at = 0.0
+        self.idle_enforcer = screen.IdleEnforcer()
         self.watchdog_next = time.time() + 60
         self.session_env_next = 0.0
         self.watchdog_result = "not run yet"
@@ -201,6 +202,9 @@ class Daemon:
                         self.browser_was_running = False
 
             if self.display_ready:
+                blanked = self.idle_enforcer.check(self.cfg)
+                if blanked:
+                    self.note(blanked)
                 self.check_gui()
                 if time.time() >= self.watchdog_next:
                     self.watchdog_next = time.time() + self.watchdog_interval()

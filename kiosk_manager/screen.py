@@ -64,6 +64,79 @@ def _mutter_power(mode):
     return ok
 
 
+def _mutter_power_mode():
+    """Mutter's current panel power mode (0 = on), or None when unreadable."""
+    if not _has("gdbus"):
+        return None
+    ok, out = _run(["gdbus", "call", "--session",
+                    "--dest", "org.gnome.Mutter.DisplayConfig",
+                    "--object-path", "/org/gnome/Mutter/DisplayConfig",
+                    "--method", "org.freedesktop.DBus.Properties.Get",
+                    "org.gnome.Mutter.DisplayConfig", "PowerSaveMode"], timeout=3)
+    found = re.search(r"<(?:int32 )?(-?\d+)>", out) if ok else None
+    return int(found.group(1)) if found else None
+
+
+# When the panel was last woken by us (schedule, GUI, input after a blank).
+# Waking does not reset the desktop's input idle time, so the enforcer below
+# counts idle time from whichever came later.
+_last_wake = time.time()
+
+
+def _mark_woken():
+    globals()["_last_wake"] = time.time()
+
+
+def seconds_idle():
+    """Seconds since the last real input or wake, or None if unknown."""
+    ms = _idle_ms()
+    if ms is None:
+        return None
+    return min(ms / 1000.0, time.time() - _last_wake)
+
+
+class IdleEnforcer:
+    """Blank the panel ourselves when the desktop's own idle blank never comes.
+
+    GNOME skips its idle blank while anything holds an idle inhibitor (a
+    Firefox wake lock or playing video, a stray `xset s off`, ...), which
+    leaves the kiosk lit all night. Input idle time keeps counting regardless,
+    so once it passes the configured delay plus a grace minute and the panel
+    is still on, power it off the same way as Blank screen now; the next touch
+    wakes it.
+    """
+
+    GRACE_SECONDS = 60
+
+    def __init__(self):
+        self.blanked = False
+
+    def check(self, cfg):
+        """Returns a note when it blanked the panel, else None."""
+        scfg = cfg.get("screen", {})
+        if not scfg.get("manage_timeout", True) or not scfg.get("enforce_blank", True):
+            return None
+        idle_s = min([t for t in _timeouts(cfg) if t > 0] or [0])
+        if idle_s <= 0:
+            return None
+        idle = seconds_idle()
+        if idle is None:
+            return None
+        if idle < idle_s:
+            self.blanked = False        # used or woken since the last blank
+            return None
+        if self.blanked or idle < idle_s + self.GRACE_SECONDS:
+            return None
+        self.blanked = True
+        if (_mutter_power_mode() or 0) != 0:
+            return None                 # the desktop blanked it itself
+        held_by = ", ".join(idle_inhibitors()) or "nothing reported"
+        ok = blank_now()
+        return ("screen still on %d min after the last touch (blank set to %d min; "
+                "kept awake by %s): %s" % (idle // 60, idle_s // 60, held_by,
+                                          "blanked it" if ok else "blank failed"))
+
+
 def _idle_ms():
     """Milliseconds since the last keyboard/mouse/touch input, or None."""
     if not _has("gdbus"):
@@ -102,6 +175,7 @@ def _watch_input_to_wake(max_seconds=12 * 3600):
             idle = _idle_ms()
             if idle is not None and idle < 1500:
                 log.info("input while blanked, waking the panel")
+                _mark_woken()
                 _mutter_power(0)
                 _screensaver(False)
                 return
@@ -224,7 +298,13 @@ def apply_settings(cfg):
             _run(["xset", "s", "noblank"])
         else:
             _run(["xset", "s", str(blank_s), str(blank_s)])
-        if dpms_s <= 0:
+        if dpms_s <= 0 and blank_s > 0:
+            # Keep DPMS on with no timers of its own: GNOME powers the panel
+            # off through DPMS when its idle blank fires, and `-dpms` would
+            # leave the backlight on behind a black screen.
+            _run(["xset", "+dpms"])
+            _run(["xset", "dpms", "0", "0", "0"])
+        elif dpms_s <= 0:
             _run(["xset", "-dpms"])
         else:
             _run(["xset", "+dpms"])
@@ -319,6 +399,7 @@ def wake():
     """Bring the panel back on and reset the idle timer."""
     done = []
     _stop_input_watch()
+    _mark_woken()
     if is_wayland():
         # xset only reaches XWayland there, not the real panel.
         if _mutter_power(0):
