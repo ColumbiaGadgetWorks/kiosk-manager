@@ -105,7 +105,8 @@ the CGW website that nothing else on the site links to (source:
 figures, read through the website's `/api/fund/campaigns`. The `?kiosk`
 parameter tells the page it is on the shop touchscreen: its links
 (which would open pages in a tab the kiosk cannot leave) become plain labels
-under larger QR codes, and it shows the Open GUI and Minimize buttons.
+under larger QR codes, and it shows the Open GUI, Minimize and Blank screen
+buttons.
 Everyone else visiting the sheet without the parameter still gets the links.
 The sheet has two panels, the shop fund and a Columbia Gadget Works calendar,
 swapped in place by a button without leaving the page, so the watchdog's
@@ -116,7 +117,7 @@ with or without `?kiosk`) are moved to the website page automatically, and a
 running browser is restarted onto it. To show the normal layout on the kiosk,
 set the URL to `https://columbiagadgetworks.org/kiosk/`.
 
-### The Open GUI and Minimize buttons
+### The Open GUI, Minimize and Blank screen buttons
 
 In kiosk mode that sheet shows an **Open GUI** button, a link to
 `kioskmgr://show`, and a **Minimize** button in the top right corner, a link
@@ -125,6 +126,10 @@ keyboard needed to reach the settings window. Minimize drops the kiosk page to
 show the settings window that is always running behind it. The watchdog then
 leaves the screen alone for `watchdog.operator_grace_minutes` after the last
 touch in the settings window, and restores the page after that.
+
+A **Blank screen** button, a link to `kioskmgr://blank`, turns the panel off
+right away, the same as `kiosk-manager blank`. The page stays open behind it and
+the next touch wakes the screen.
 
 Two pieces make the links work, both set up by the installer:
 
@@ -138,6 +143,7 @@ To test it by hand:
 ```bash
 xdg-open kioskmgr://show
 xdg-open kioskmgr://minimize
+xdg-open kioskmgr://blank
 ```
 
 If that raises the window but the button in the page does nothing, Firefox is
