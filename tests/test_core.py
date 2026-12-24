@@ -11,6 +11,7 @@ import time
 import unittest
 from unittest import mock
 
+from kiosk_manager import __main__ as cli
 from kiosk_manager import procs, scheduler, screen, session
 
 
@@ -91,6 +92,20 @@ class ScreenWaylandTest(unittest.TestCase):
             screen.apply_settings({"screen": {"blank_after_minutes": 10}})
         xset = [c for c in self.run.calls if c[0] == "xset"]
         self.assertEqual(xset, [["xset", "s", "default"]])
+
+
+class LinkHandlerTest(unittest.TestCase):
+    def test_blank_link(self):
+        for ok, code in ((True, 0), (False, 1)):
+            with mock.patch.object(cli, "daemon_call", return_value={"ok": ok}) as call:
+                self.assertEqual(cli.cmd_handle_url("kioskmgr://blank"), code)
+            call.assert_called_once_with("blank")
+
+    def test_unknown_link_does_nothing(self):
+        with mock.patch.object(cli, "daemon_call") as call, \
+                mock.patch("sys.stderr"):
+            self.assertEqual(cli.cmd_handle_url("kioskmgr://reboot"), 1)
+        call.assert_not_called()
 
 
 class SessionEnvTest(unittest.TestCase):

@@ -57,7 +57,7 @@ def cmd_show():
 
 
 # kioskmgr://<action> links from the kiosk page.
-URL_ACTIONS = {"show", "minimize", "kiosk"}
+URL_ACTIONS = {"show", "minimize", "blank", "kiosk"}
 
 
 def cmd_handle_url(url):
@@ -75,6 +75,9 @@ def cmd_handle_url(url):
             # Daemon down or no window: at least bring the settings up.
             cmd_show()
         return 0
+    if action == "blank":
+        reply = daemon_call("blank")
+        return 0 if reply.get("ok") else 1
     reply = daemon_call("open", ensure_kiosk=True)
     return 0 if reply.get("ok") else 1
 
@@ -97,7 +100,7 @@ def main(argv=None):
     # Tolerate a kioskmgr:// URL if a desktop handler passes one through.
     show_parser.add_argument("url", nargs="?", help=argparse.SUPPRESS)
     url_parser = sub.add_parser(
-        "handle-url", help="run a kioskmgr:// link (show, minimize, kiosk)")
+        "handle-url", help="run a kioskmgr:// link (show, minimize, blank, kiosk)")
     url_parser.add_argument("url")
     for name in COMMANDS:
         sub.add_parser(name, help="send the %s command to the daemon" % name)
