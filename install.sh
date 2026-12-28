@@ -154,8 +154,8 @@ sed "s|Exec=kiosk-manager show|Exec=$BIN show|" \
 rm -f "$AUTOSTART_DIR/kiosk-manager.desktop"
 echo "menu entry installed"
 
-# The kiosk page has "Open GUI" and "Minimize" buttons linking to
-# kioskmgr://show and kioskmgr://minimize. Register this app as the handler for
+# The kiosk page has "Open GUI", "Minimize" and "Blank screen" buttons linking
+# to kioskmgr://show, minimize and blank. Register this app as the handler for
 # that scheme so Firefox can hand the link over; %u passes the action through.
 cat > "$APPS_DIR/kiosk-manager-url.desktop" <<HANDLER
 [Desktop Entry]
